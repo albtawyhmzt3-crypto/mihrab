@@ -23,18 +23,38 @@ jobs:
       - name: Ensure www folder exists
         run: |
           mkdir -p www
-          if [ ! -f www/index.html ] && [ -f index.html ]; then cp index.html www/index.html; fi
-          if [ ! -f www/icon.svg ] && [ -f icon.svg ]; then cp icon.svg www/icon.svg; fi
+          if [ -f index.html ]; then cp index.html www/index.html; fi
+          if [ -f icon.svg ]; then cp icon.svg www/icon.svg; fi
 
       - name: Install dependencies
         run: npm install
 
-      - name: Add and sync Android platform
+      - name: Add Android platform
         run: |
           if [ ! -d "android" ]; then
             npx cap add android
           fi
-          npx cap sync android
+
+      - name: Add Android GPS & Notification permissions
+        run: |
+          python3 - << 'PY'
+          p = "android/app/src/main/AndroidManifest.xml"
+          s = open(p, "r", encoding="utf-8").read()
+          perms = [
+              '<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />',
+              '<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />',
+              '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />',
+              '<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />',
+              '<uses-permission android:name="android.permission.WAKE_LOCK" />',
+          ]
+          missing = "\n    ".join(x for x in perms if x not in s)
+          if missing:
+              s = s.replace("<application", missing + "\n\n    <application", 1)
+          open(p, "w", encoding="utf-8").write(s)
+          PY
+
+      - name: Sync Android platform
+        run: npx cap sync android
 
       - name: Build Debug APK
         working-directory: android
