@@ -1744,7 +1744,7 @@
 
     async function requestNotifPermission() {
       if (!('Notification' in window)) {
-        showToast('المتصفح لا يدعم إشعارات النظام — سيظهر التنبيه داخل التطبيق مع الصوت');
+        showToast('سيظهر التنبيه داخل التطبيق مع الصوت');
         return;
       }
       try {
@@ -1838,12 +1838,40 @@
         saveState();
         fetchPrayerTimes();
       });
-      function requestGpsLocation(silentIfDenied = false) {
-        if (!navigator.geolocation) {
-          if (!silentIfDenied) showToast('المتصفح لا يدعم تحديد الموقع — اختر مدينتك يدويًا');
+      async function requestGpsLocation(silentIfDenied = false) {
+        document.getElementById('hero-location-label').textContent = 'جارٍ تحديد موقعك (GPS)...';
+        const capGeo = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Geolocation;
+        try {
+          if (capGeo) {
+            const perm = await capGeo.checkPermissions();
+            if (perm.location !== 'granted') {
+              const req = await capGeo.requestPermissions();
+              if (req.location !== 'granted') {
+                throw new Error('PERMISSION_DENIED');
+              }
+            }
+            const pos = await capGeo.getCurrentPosition({ enableHighAccuracy: true, timeout: 15000 });
+            state.customCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+            state.cityKey = '';
+            saveState();
+            document.getElementById('select-city').value = '';
+            fetchPrayerTimes();
+            showToast('تم تحديد موقعك وتحديث المواقيت والقبلة');
+            return;
+          }
+        } catch (err) {
+          document.getElementById('hero-location-label').textContent = 'اضغط هنا لتحديد موقعك بـ GPS';
+          if (!silentIfDenied) {
+            showToast('افتح إعدادات التطبيق ← الأذونات ← فعّل الموقع (GPS)، أو تأكد إن الـ GPS شغال في التليفون');
+          }
           return;
         }
-        document.getElementById('hero-location-label').textContent = 'جارٍ طلب موقعك (GPS)...';
+
+        if (!navigator.geolocation) {
+          document.getElementById('hero-location-label').textContent = 'اضغط هنا لتحديد موقعك بـ GPS';
+          if (!silentIfDenied) showToast('تعذّر الوصول إلى الـ GPS — اختر مدينتك يدويًا من قسم الصلاة');
+          return;
+        }
         navigator.geolocation.getCurrentPosition(pos => {
           state.customCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
           state.cityKey = '';
@@ -1853,8 +1881,8 @@
           showToast('تم تحديد موقعك وتحديث المواقيت والقبلة');
         }, () => {
           document.getElementById('hero-location-label').textContent = 'اضغط هنا لتحديد موقعك بـ GPS';
-          if (!silentIfDenied) showToast('اسمح بالـ GPS من المتصفح أو اختر مدينتك من قسم الصلاة');
-        }, { enableHighAccuracy: true, timeout: 10000 });
+          if (!silentIfDenied) showToast('تأكد من تشغيل GPS وتفعيل إذن الموقع للتطبيق من إعدادات التليفون');
+        }, { enableHighAccuracy: true, timeout: 15000 });
       }
       document.getElementById('btn-use-gps').addEventListener('click', () => requestGpsLocation(false));
       document.getElementById('btn-hero-gps').addEventListener('click', () => requestGpsLocation(false));
